@@ -241,3 +241,79 @@ def test_too_many_images_blocks_analysis(at, monkeypatch):
     assert not at.exception
     assert not called
     assert any("at most 3" in e.value for e in at.error)
+
+
+# ---- Task 7: follow-up chat ----
+def analysed(at, monkeypatch):
+    """Run a full analysis with the AI patched out."""
+    monkeypatch.setattr(ai, "make_client", lambda s: object())
+    monkeypatch.setattr(ai, "analyse_deal", lambda *a, **k: make_analysis())
+    return fill_and_analyse(at)
+
+
+def chat_texts(at):
+    """Return the text of all chat message bodies."""
+    return "\n".join(str(el.value) for el in at.text)
+
+
+def test_chat_input_absent_before_analysis(at):
+    assert len(at.chat_input) == 0
+
+
+def test_chat_shows_question_and_reply(at, monkeypatch):
+    analysed(at, monkeypatch)
+    monkeypatch.setattr(ai, "ask_followup", lambda *a, **k: "It is cheaper by 51.")
+    at.chat_input[0].set_value("Is it a good deal?").run()
+    assert not at.exception
+    out = chat_texts(at)
+    assert "Is it a good deal?" in out and "It is cheaper by 51." in out
+
+
+def test_chat_history_excludes_new_question_and_grows(at, monkeypatch):
+    analysed(at, monkeypatch)
+    calls = []
+
+    def fake(client, settings, system, analysis, history, question):
+        calls.append((list(history), question))
+        return "A:" + question
+    monkeypatch.setattr(ai, "ask_followup", fake)
+    at.chat_input[0].set_value("first").run()
+    at.chat_input[0].set_value("second").run()
+    assert calls[0] == ([], "first")
+    assert calls[1][0] == [{"role": "user", "text": "first"}, {"role": "model", "text": "A:first"}]
+    assert calls[1][1] == "second"
+
+
+def test_new_analysis_clears_chat(at, monkeypatch):
+    analysed(at, monkeypatch)
+    monkeypatch.setattr(ai, "ask_followup", lambda *a, **k: "reply-one")
+    at.chat_input[0].set_value("question-one").run()
+    assert "reply-one" in chat_texts(at)
+    at.button(key="analyse").click().run()
+    assert not at.exception
+    out = chat_texts(at)
+    assert "reply-one" not in out and "question-one" not in out
+
+
+def test_chat_error_shows_message_and_keeps_history_clean(at, monkeypatch):
+    analysed(at, monkeypatch)
+
+    def boom(*a, **k):
+        raise ai.DealCheckError("Gemini is busy, try again.")
+    monkeypatch.setattr(ai, "ask_followup", boom)
+    at.chat_input[0].set_value("hello?").run()
+    assert not at.exception
+    assert any("Gemini is busy" in e.value for e in at.error)
+    assert at.session_state["chat"] == []
+
+
+def test_chat_unknown_error_is_generic(at, monkeypatch):
+    analysed(at, monkeypatch)
+
+    def boom(*a, **k):
+        raise RuntimeError("secret internals")
+    monkeypatch.setattr(ai, "ask_followup", boom)
+    at.chat_input[0].set_value("hello?").run()
+    assert not at.exception
+    assert any(e.value == "Something unexpected went wrong. Please try again." for e in at.error)
+    assert "secret internals" not in shown(at)

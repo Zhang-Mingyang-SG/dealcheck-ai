@@ -321,6 +321,7 @@ def run_analysis(text: str, market: str, context: str,
     """Call the AI, store the result or a user-facing error in session state."""
     st.session_state["error"] = None
     st.session_state["analysis"] = None
+    st.session_state["chat"] = []
     problem = inputs.check_text(text)
     if problem:
         st.session_state["error"] = problem
@@ -342,6 +343,36 @@ def run_analysis(text: str, market: str, context: str,
 def retry_requested() -> None:
     """Callback for the Try again button: remember to re-run the analysis."""
     st.session_state["retry"] = True
+
+
+def render_chat(analysis: Analysis) -> None:
+    """Show the follow-up chat and answer a new question, keeping history in session state."""
+    st.subheader("Ask a follow-up question")
+    history = st.session_state.setdefault("chat", [])
+    for msg in history:
+        with st.chat_message("user" if msg["role"] == "user" else "assistant"):
+            st.text(msg["text"])
+    question = st.chat_input("Ask about this deal")
+    if not question or not question.strip():
+        return
+    with st.chat_message("user"):
+        st.text(question)
+    try:
+        settings = ai.load_settings()
+        client = ai.make_client(settings)
+        with st.spinner("Thinking..."):
+            reply = ai.ask_followup(client, settings, FOLLOWUP_SYSTEM_PROMPT, analysis,
+                                    list(history), question)
+    except ai.DealCheckError as e:
+        st.error(e.user_message)
+        return
+    except Exception:
+        st.error(MSG_UNEXPECTED)
+        return
+    history.append({"role": "user", "text": question})
+    history.append({"role": "model", "text": reply})
+    with st.chat_message("assistant"):
+        st.text(reply)
 
 
 def main() -> None:
@@ -371,6 +402,8 @@ def main() -> None:
             render_market(analysis)
     except Exception:
         st.error(MSG_UNEXPECTED)
+        return
+    render_chat(analysis)
 
 
 main()

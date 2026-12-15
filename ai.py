@@ -32,14 +32,16 @@ class DealCheckError(Exception):
 
 
 def load_settings() -> Settings:
-    """Load .env, then read the Gemini key (None if empty or blank) and model (default if empty)."""
+    """Load .env, then read the Gemini key (GEMINI_API_KEY, else GOOGLE_API_KEY; None if both blank) and model."""
     load_dotenv()
-    api_key = (os.getenv("GEMINI_API_KEY") or "").strip() or None
+    api_key = ((os.getenv("GEMINI_API_KEY") or "").strip()
+               or (os.getenv("GOOGLE_API_KEY") or "").strip() or None)
     model = os.getenv("GEMINI_MODEL") or DEFAULT_MODEL
     return Settings(api_key=api_key, model=model)
 
 
-MSG_NO_KEY = "No Gemini API key found. Copy .env.example to .env and add your GEMINI_API_KEY."
+MSG_NO_KEY = ("No Gemini API key found. Copy .env.example to .env and add your GEMINI_API_KEY "
+              "(GOOGLE_API_KEY also works).")
 MSG_QUOTA = "Gemini's free quota is used up for now. Wait a minute and try again."
 MSG_REJECTED = "Gemini rejected the request. Check your API key and model name in .env."
 MSG_UNAVAILABLE = "Gemini is unavailable right now. Try again shortly."

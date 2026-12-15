@@ -59,6 +59,8 @@ You need Python 3.10 or newer and git.
    - Windows: `copy .env.example .env`
    - macOS / Linux: `cp .env.example .env`
 
+   `GOOGLE_API_KEY` also works if you already use that name.
+
    `GEMINI_MODEL` in `.env` sets the model. If it is no longer available on the free tier, put a current Flash model name from AI Studio there.
 7. Start the app (it opens in your browser at http://localhost:8501):
    ```

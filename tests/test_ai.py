@@ -67,6 +67,7 @@ def test_load_settings_defaults_model(monkeypatch):
     """Without environment variables the key is None and the model uses the default."""
     monkeypatch.delenv("GEMINI_MODEL", raising=False)
     monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    monkeypatch.delenv("GOOGLE_API_KEY", raising=False)
     s = load_settings()
     assert s.api_key is None and s.model == "gemini-3.8-flash"
 
@@ -74,7 +75,29 @@ def test_load_settings_defaults_model(monkeypatch):
 def test_load_settings_blank_key_is_missing(monkeypatch):
     """A whitespace-only key counts as missing."""
     monkeypatch.setenv("GEMINI_API_KEY", "  ")
+    monkeypatch.delenv("GOOGLE_API_KEY", raising=False)
     assert load_settings().api_key is None
+
+
+def test_load_settings_google_key_fallback(monkeypatch):
+    """GOOGLE_API_KEY is used when GEMINI_API_KEY is not set."""
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    monkeypatch.setenv("GOOGLE_API_KEY", "g")
+    assert load_settings().api_key == "g"
+
+
+def test_load_settings_gemini_key_wins_over_google(monkeypatch):
+    """When both names are set, GEMINI_API_KEY is used."""
+    monkeypatch.setenv("GEMINI_API_KEY", "k")
+    monkeypatch.setenv("GOOGLE_API_KEY", "g")
+    assert load_settings().api_key == "k"
+
+
+def test_load_settings_blank_gemini_falls_back_to_google(monkeypatch):
+    """A whitespace-only GEMINI_API_KEY counts as missing, so GOOGLE_API_KEY is used."""
+    monkeypatch.setenv("GEMINI_API_KEY", "  ")
+    monkeypatch.setenv("GOOGLE_API_KEY", "g")
+    assert load_settings().api_key == "g"
 
 
 def test_prompt_wraps_ad_as_data():

@@ -5,7 +5,7 @@ import pytest
 from streamlit.testing.v1 import AppTest
 
 import ai
-from conftest import make_analysis
+from conftest import make_analysis, q
 
 APP = str(Path(__file__).resolve().parent.parent / "app.py")
 
@@ -30,7 +30,6 @@ def fill_and_analyse(at):
     at.checkbox(key="consent").set_value(True).run()
     at.number_input(key="alt0_price").set_value(1650.0)
     at.number_input(key="alt0_extra").set_value(200.0)
-    at.number_input(key="alt0_fees").set_value(0.0)
     at.button(key="analyse").click().run()
     return at
 
@@ -75,3 +74,73 @@ def test_unexpected_error_message(at, monkeypatch):
     out = shown(at)
     assert "Something unexpected went wrong. Please try again." in out
     assert "secret internals" not in out
+
+
+def test_question_reason_is_plain_text(at, monkeypatch):
+    evil = "![x](http://e.com/a.png)"
+    analysis = make_analysis(seller_questions=[q("Is delivery included?")])
+    analysis.seller_questions[0].reason = evil
+    monkeypatch.setattr(ai, "make_client", lambda s: object())
+    monkeypatch.setattr(ai, "analyse_deal", lambda *a, **k: analysis)
+    fill_and_analyse(at)
+    assert not at.exception
+    assert any(evil in el.value for el in at.text)
+    assert not any(evil in str(el.value) for el in list(at.markdown) + list(at.caption))
+
+
+def test_failed_reanalysis_clears_previous_verdict(at, monkeypatch):
+    monkeypatch.setattr(ai, "make_client", lambda s: object())
+    monkeypatch.setattr(ai, "analyse_deal", lambda *a, **k: make_analysis())
+    fill_and_analyse(at)
+    assert "Conditional" in shown(at)
+
+    def boom(*a, **k):
+        raise RuntimeError("x")
+    monkeypatch.setattr(ai, "analyse_deal", boom)
+    at.text_area(key="ad_text").set_value("a different ad").run()
+    at.button(key="analyse").click().run()
+    assert not at.exception
+    out = shown(at)
+    assert "Something unexpected went wrong" in out
+    assert "Conditional" not in out
+    assert "Unverified original price" not in out
+
+
+def test_render_failure_shows_generic_message(at, monkeypatch):
+    monkeypatch.setattr(ai, "make_client", lambda s: object())
+    monkeypatch.setattr(ai, "analyse_deal", lambda *a, **k: make_analysis())
+    at.text_area(key="ad_text").set_value("sofa ad").run()
+    at.checkbox(key="consent").set_value(True).run()
+    # break rendering by making the analysis lack a field the renderers need
+    monkeypatch.setattr(ai, "analyse_deal", lambda *a, **k: make_analysis().model_copy(
+        update={"red_flags": [object()]}))
+    at.button(key="analyse").click().run()
+    assert not at.exception
+    assert "Something unexpected went wrong. Please try again." in shown(at)
+
+
+def test_alternative_blank_extras_count_as_zero(at, monkeypatch):
+    monkeypatch.setattr(ai, "make_client", lambda s: object())
+    monkeypatch.setattr(ai, "analyse_deal", lambda *a, **k: make_analysis())
+    at.text_area(key="ad_text").set_value("sofa ad").run()
+    at.checkbox(key="consent").set_value(True).run()
+    at.number_input(key="alt0_price").set_value(1650.0)
+    at.button(key="analyse").click().run()
+    at.number_input(key="fees_1").set_value(0.0)
+    at.number_input(key="extra_1").set_value(0.0).run()
+    out = shown(at)
+    assert "total SGD 1,650.00" in out
+    assert "Cannot compare" not in out
+
+
+def test_alternative_without_price_is_not_compared(at, monkeypatch):
+    monkeypatch.setattr(ai, "make_client", lambda s: object())
+    monkeypatch.setattr(ai, "analyse_deal", lambda *a, **k: make_analysis())
+    at.text_area(key="ad_text").set_value("sofa ad").run()
+    at.checkbox(key="consent").set_value(True).run()
+    at.text_input(key="alt0_name").set_value("*Shop*")
+    at.button(key="analyse").click().run()
+    at.number_input(key="fees_1").set_value(0.0)
+    at.number_input(key="extra_1").set_value(0.0).run()
+    warn = [w.value for w in at.warning]
+    assert any("unknown price" in w and "\\*Shop\\*" in w for w in warn)

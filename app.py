@@ -1,4 +1,6 @@
 """DealCheck AI: Streamlit page that analyses a pasted ad and compares costs."""
+import re
+
 import streamlit as st
 
 import ai
@@ -96,6 +98,11 @@ MSG_UNEXPECTED = "Something unexpected went wrong. Please try again."
 N_ALTS = 2
 
 
+def plain(text: str) -> str:
+    """Backslash-escape markdown characters so text renders literally."""
+    return re.sub(r"([\\`*_{}\[\]()#+!|<>$~:&-])", r"\\\1", text)
+
+
 def money(value: float | None, currency: str | None = None) -> str:
     """Format an amount with thousands separators, or 'unknown' when None."""
     if value is None:
@@ -133,7 +140,7 @@ def render_questions(a: Analysis) -> None:
     ordered = sorted(a.seller_questions, key=lambda q: PRIORITY_ORDER[q.priority])
     for i, q in enumerate(ordered, 1):
         st.text(f"{i}. [{q.priority}] {q.question}")
-        st.caption(q.reason)
+        st.text("   " + q.reason)
 
 
 def render_facts(a: Analysis) -> None:
@@ -194,8 +201,8 @@ def collect_alternatives() -> list[dict]:
         alts.append({
             "name": name or f"Alternative {i + 1}",
             "price": price,
-            "extra_costs": st.session_state.get(f"alt{i}_extra"),
-            "fees": st.session_state.get(f"alt{i}_fees"),
+            "extra_costs": st.session_state.get(f"alt{i}_extra") or 0.0,
+            "fees": st.session_state.get(f"alt{i}_fees") or 0.0,
             "currency": (st.session_state.get(f"alt{i}_cur") or "").strip() or None,
         })
     return alts
@@ -209,8 +216,9 @@ def render_calculator(a: Analysis, aid: int) -> None:
     mode = st.radio("Deal type", ["Purchase", "Subscription"], index=1 if is_sub else 0,
                     horizontal=True, key=f"mode_{aid}")
     cur = ci.currency
-    fees = _num("Mandatory fees", f"fees_{aid}", ci.deal_mandatory_fees)
-    extra = _num("Extra costs (delivery, installation)", f"extra_{aid}", ci.deal_additional_costs)
+    fees = _num("Mandatory fees", f"fees_{aid}", ci.deal_mandatory_fees, help="Enter 0 if none.")
+    extra = _num("Extra costs (delivery, installation)", f"extra_{aid}", ci.deal_additional_costs,
+                 help="Enter 0 if none.")
     if mode == "Purchase":
         price = _num("Deal price", f"price_{aid}", ci.deal_price)
         result = calc.purchase_total(price, fees, extra)
@@ -244,7 +252,7 @@ def render_calculator(a: Analysis, aid: int) -> None:
     for alt in alts:
         c = calc.compare(result.total, calc.Alternative(**alt), cur)
         if c.warning:
-            st.warning(c.warning)
+            st.warning(plain(c.warning))
             continue
         word = {"deal": "the deal is cheaper", "alternative": "the alternative is cheaper",
                 "equal": "no difference"}[c.cheaper]
@@ -268,9 +276,9 @@ def render_inputs() -> tuple[str, str, str, bool, bool]:
         cols[1].number_input("Price", min_value=0.0, value=None, step=1.0, key=f"alt{i}_price",
                              placeholder="unknown")
         cols[2].number_input("Delivery / installation", min_value=0.0, value=None, step=1.0,
-                             key=f"alt{i}_extra", placeholder="unknown", help="Enter 0 if there is none.")
+                             key=f"alt{i}_extra", placeholder="leave blank if none")
         cols[3].number_input("Fees", min_value=0.0, value=None, step=1.0, key=f"alt{i}_fees",
-                             placeholder="unknown", help="Enter 0 if there are none.")
+                             placeholder="leave blank if none")
         cols[4].text_input("Currency", value="SGD", key=f"alt{i}_cur")
     st.caption("Your text is sent to Google Gemini for analysis.")
     consent = st.checkbox("I understand and want to continue.", key="consent")
@@ -283,6 +291,7 @@ def render_inputs() -> tuple[str, str, str, bool, bool]:
 def run_analysis(text: str, market: str, context: str) -> None:
     """Call the AI, store the result or a user-facing error in session state."""
     st.session_state["error"] = None
+    st.session_state["analysis"] = None
     problem = inputs.check_text(text)
     if problem:
         st.session_state["error"] = problem
@@ -321,15 +330,18 @@ def main() -> None:
     analysis = st.session_state.get("analysis")
     if analysis is None:
         return
-    render_verdict(analysis)
-    left, right = st.columns(2)
-    with left:
-        render_red_flags(analysis)
-        render_questions(analysis)
-    with right:
-        render_calculator(analysis, st.session_state["aid"])
-        render_facts(analysis)
-        render_market(analysis)
+    try:
+        render_verdict(analysis)
+        left, right = st.columns(2)
+        with left:
+            render_red_flags(analysis)
+            render_questions(analysis)
+        with right:
+            render_calculator(analysis, st.session_state["aid"])
+            render_facts(analysis)
+            render_market(analysis)
+    except Exception:
+        st.error(MSG_UNEXPECTED)
 
 
 main()

@@ -77,7 +77,7 @@ The AI wording varies from run to run, so the "typical output" below is illustra
 
 **Example 1: sofa deal** (`samples/sofa.txt`)
 
-- Input: paste the sofa ad ("originally $2,999, now only $1,799, free delivery and installation"). Under Alternative 1, enter price 1650 and delivery / installation 200. If the AI leaves the deal's "Mandatory fees" or "Extra costs" blank, enter 0 there, and change Alternative 1's currency from the default SGD to $ to match the ad, otherwise the alternative is left out of the comparison.
+- Input: paste the sofa ad ("originally $2,999, now only $1,799, free delivery and installation"). Under Alternative 1, enter price 1650 and delivery / installation 200. If the AI leaves the deal's "Mandatory fees" or "Extra costs" blank, enter 0 there.
 - Calculator: the alternative totals $1,850. The deal is $51 cheaper (difference -$51), and the break-even point is $1,850.
 - Typical AI output: flags the original price as unverified, notes that "terms and conditions apply" and "limited time" are vague, and suggests asking about delivery restrictions and what the free installation covers.
 

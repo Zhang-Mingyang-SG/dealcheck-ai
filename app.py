@@ -33,6 +33,7 @@ ACCURACY RULES
 - If information is missing, explicitly identify it.
 - Use null for unknown numerical or textual values.
 - Never use zero to represent an unknown cost.
+- Use 0 for a cost only when the ad explicitly says it is free or that there is no such fee; otherwise use null.
 - Do not fabricate competing offers or market research.
 PRICE ASSESSMENT
 - User-provided comparison prices have priority.
@@ -276,7 +277,7 @@ def render_calculator(a: Analysis, aid: int) -> None:
             continue
         word = {"deal": "the deal is cheaper", "alternative": "the alternative is cheaper",
                 "equal": "no difference"}[c.cheaper]
-        st.text(f"{alt['name']}: total {money(c.alt_total, alt['currency'])}")
+        st.text(f"{alt['name']}: total {money(c.alt_total, alt['currency'] or cur)}")
         st.text(f"Difference (deal minus alternative): {money(c.difference)} ({word})")
         if deal_extra is not None:
             be = calc.break_even_price(c.alt_total, deal_extra)
@@ -299,7 +300,8 @@ def render_inputs() -> tuple[str, str, str, bool, bool, list[tuple[bytes, str]],
                              key=f"alt{i}_extra", placeholder="leave blank if none")
         cols[3].number_input("Fees", min_value=0.0, value=None, step=1.0, key=f"alt{i}_fees",
                              placeholder="leave blank if none")
-        cols[4].text_input("Currency", value="SGD", key=f"alt{i}_cur")
+        cols[4].text_input("Currency", value="", placeholder="same as deal",
+                          key=f"alt{i}_cur")
     files = st.file_uploader("Or upload up to 3 screenshots (JPEG, PNG or WebP, 10 MB each)",
                              type=["jpg", "jpeg", "png", "webp"], accept_multiple_files=True,
                              key="screenshots")

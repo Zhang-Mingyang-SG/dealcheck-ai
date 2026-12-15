@@ -64,3 +64,9 @@ def test_compare_alternative_more_expensive():
 def test_compare_equal():
     c = compare(1000, Alternative("Alt", 1000, 0, 0, None), None)
     assert c.difference == 0 and c.cheaper == "equal"
+
+
+def test_subscription_without_intro_period_ignores_missing_intro_price():
+    sub = Subscription(intro_price=None, intro_months=0, regular_price=15, one_off_fees=0)
+    r = subscription_total(sub, 12)
+    assert r.total == 180 and r.missing == []

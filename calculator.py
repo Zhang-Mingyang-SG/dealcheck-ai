@@ -73,7 +73,8 @@ def purchase_total(price: Optional[float], mandatory_fees: Optional[float],
 def subscription_total(sub: Subscription, months: int) -> Result:
     """Total cost of a subscription over the given months, using the intro price then the regular price."""
     missing = []
-    if sub.intro_price is None:
+    intro_used = min(months, sub.intro_months)
+    if intro_used > 0 and sub.intro_price is None:
         missing.append("intro price")
     if sub.one_off_fees is None:
         missing.append("one-off fees")
@@ -82,8 +83,9 @@ def subscription_total(sub: Subscription, months: int) -> Result:
         missing.append("regular price")
     if missing:
         return Result(total=None, missing=missing)
-    intro_months = min(months, sub.intro_months)
-    total = sub.intro_price * intro_months + sub.one_off_fees
+    total = sub.one_off_fees
+    if intro_used > 0:
+        total += sub.intro_price * intro_used
     if regular_months:
         total += sub.regular_price * regular_months
     return _result(total, [])

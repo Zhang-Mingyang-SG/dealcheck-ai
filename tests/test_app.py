@@ -133,6 +133,23 @@ def test_alternative_blank_extras_count_as_zero(at, monkeypatch):
     assert "Cannot compare" not in out
 
 
+def test_alternative_blank_currency_matches_deal_currency(at, monkeypatch):
+    monkeypatch.setattr(ai, "make_client", lambda s: object())
+    usd = make_analysis()
+    usd.calculator_inputs.currency = "USD"
+    monkeypatch.setattr(ai, "analyse_deal", lambda *a, **k: usd)
+    at.text_area(key="ad_text").set_value("sofa ad").run()
+    at.checkbox(key="consent").set_value(True).run()
+    at.number_input(key="alt0_price").set_value(1650.0)
+    at.text_input(key="alt0_cur").set_value("")
+    at.button(key="analyse").click().run()
+    at.number_input(key="fees_1").set_value(0.0)
+    at.number_input(key="extra_1").set_value(0.0).run()
+    out = shown(at)
+    assert "total USD 1,650.00" in out
+    assert "Cannot compare" not in out
+
+
 def test_alternative_without_price_is_not_compared(at, monkeypatch):
     monkeypatch.setattr(ai, "make_client", lambda s: object())
     monkeypatch.setattr(ai, "analyse_deal", lambda *a, **k: make_analysis())

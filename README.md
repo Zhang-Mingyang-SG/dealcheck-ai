@@ -4,10 +4,6 @@
 
 **DealCheck AI** is a local web app that helps everyday shoppers check an advertisement or promotion before they buy. Paste the ad text (or upload up to 3 screenshots) and it lists red flags, questions to ask the seller, a cautious verdict and a cost comparison against up to 2 alternatives.
 
-![Screenshot](docs/screenshot.png)
-
-Screenshot: docs/screenshot.png (add after a live run)
-
 ## Problem Statement
 
 Ads often hide the real cost: "was" prices nobody can verify, intro prices that jump later, delivery or cancellation fees in the small print. Most people do not have time to read every term or work out the true total.
@@ -52,6 +48,7 @@ You need Python 3.10 or newer and git.
    ```
 3. Activate it:
    - Windows PowerShell: `venv\Scripts\Activate.ps1`
+     - If PowerShell blocks the script, run `Set-ExecutionPolicy -Scope Process -ExecutionPolicy RemoteSigned` first.
    - macOS / Linux: `source venv/bin/activate`
 4. Install the dependencies:
    ```
@@ -80,7 +77,7 @@ The AI wording varies from run to run, so the "typical output" below is illustra
 
 **Example 1: sofa deal** (`samples/sofa.txt`)
 
-- Input: paste the sofa ad ("originally $2,999, now only $1,799, free delivery and installation"). Under Alternative 1, enter price 1650 and delivery / installation 200.
+- Input: paste the sofa ad ("originally $2,999, now only $1,799, free delivery and installation"). Under Alternative 1, enter price 1650 and delivery / installation 200. If the AI leaves the deal's "Mandatory fees" or "Extra costs" blank, enter 0 there, and change Alternative 1's currency from the default SGD to $ to match the ad, otherwise the alternative is left out of the comparison.
 - Calculator: the alternative totals $1,850. The deal is $51 cheaper (difference -$51), and the break-even point is $1,850.
 - Typical AI output: flags the original price as unverified, notes that "terms and conditions apply" and "limited time" are vague, and suggests asking about delivery restrictions and what the free installation covers.
 
@@ -104,4 +101,3 @@ More samples (a screenshot, a prompt-injection ad, an ad with no price) are desc
 
 - Live price research, so estimates use current prices.
 - More calculators, such as rentals and travel.
-- Saved history of past checks (opt-in only).

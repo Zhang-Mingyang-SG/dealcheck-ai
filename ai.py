@@ -1,6 +1,7 @@
-"""Settings, errors and (later) the Gemini calls for DealCheck AI."""
+"""Settings, Gemini client, analysis and follow-up calls, and error mapping for DealCheck AI."""
 
 import os
+import re
 from dataclasses import dataclass
 
 from dotenv import load_dotenv
@@ -54,6 +55,7 @@ def make_client(settings: Settings):
 
 def build_user_prompt(text: str, market: str, context: str, alternatives: list[dict]) -> str:
     """Build the user prompt with the ad wrapped as data and the alternatives listed."""
+    text = re.sub(r"<\s*/?\s*advertisement\s*>", "[tag removed]", text, flags=re.IGNORECASE)
     if alternatives:
         alt_lines = "\n".join(
             f"- {a.get('name')}: price {a.get('price')}, extra costs {a.get('extra_costs')}, "

@@ -144,3 +144,100 @@ def test_alternative_without_price_is_not_compared(at, monkeypatch):
     at.number_input(key="extra_1").set_value(0.0).run()
     warn = [w.value for w in at.warning]
     assert any("unknown price" in w and "\\*Shop\\*" in w for w in warn)
+
+
+# ---- Task 6: image upload and consent ----
+import base64
+from types import SimpleNamespace
+
+import streamlit as st
+
+PNG = base64.b64decode(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==")
+
+
+def fake_file(name="a.png", data=PNG, mime="image/png", size=None):
+    """A stand-in for Streamlit's UploadedFile."""
+    return SimpleNamespace(name=name, size=len(data) if size is None else size, type=mime,
+                           getvalue=lambda: data)
+
+
+def load_prepare():
+    """Import prepare_images from app.py without running the page."""
+    src = Path(APP).read_text().rsplit("\nmain()", 1)[0]
+    ns: dict = {}
+    exec(compile(src, APP, "exec"), ns)
+    return ns["prepare_images"]
+
+
+def test_prepare_valid_png():
+    images, err = load_prepare()([fake_file()])
+    assert err is None
+    assert images == [(PNG, "image/png")]
+
+
+def test_prepare_four_files_error_mentions_three():
+    images, err = load_prepare()([fake_file() for _ in range(4)])
+    assert images == [] and "3" in err
+
+
+def test_prepare_gif_error():
+    images, err = load_prepare()([fake_file("a.gif", mime="image/gif")])
+    assert images == [] and "a.gif" in err
+
+
+def test_prepare_too_big_error():
+    images, err = load_prepare()([fake_file(size=11 * 1024 * 1024)])
+    assert images == [] and "10 MB" in err
+
+
+def test_prepare_derives_mime_from_extension():
+    images, err = load_prepare()([fake_file("Photo.JPG", mime="")])
+    assert err is None and images[0][1] == "image/jpeg"
+    images, err = load_prepare()([fake_file("x.webp", mime="application/octet-stream")])
+    assert err is None and images[0][1] == "image/webp"
+
+
+def test_prepare_no_files():
+    assert load_prepare()([]) == ([], None)
+
+
+def test_consent_text_is_exact(at):
+    out = shown(at)
+    assert ("Your text and images are sent to Google Gemini for analysis. On the free tier, "
+            "Google may use them to improve its products. Don't include personal details: "
+            "crop out chats, usernames, phone numbers, addresses and notifications.") in out
+    assert at.checkbox(key="consent").label == "I understand and want to continue."
+
+
+def test_image_only_analysis_passes_images(at, monkeypatch):
+    seen = {}
+
+    def fake_analyse(client, settings, prompt, text, images, *a, **k):
+        seen["text"], seen["images"] = text, images
+        return make_analysis()
+    monkeypatch.setattr(st, "file_uploader", lambda *a, **k: [fake_file()])
+    monkeypatch.setattr(ai, "make_client", lambda s: object())
+    monkeypatch.setattr(ai, "analyse_deal", fake_analyse)
+    at.run()
+    assert at.button(key="analyse").disabled
+    at.checkbox(key="consent").set_value(True).run()
+    assert not at.button(key="analyse").disabled
+    at.button(key="analyse").click().run()
+    assert not at.exception
+    assert seen["images"] == [(PNG, "image/png")]
+    assert seen["text"].strip() == ""
+    assert "Conditional" in shown(at)
+
+
+def test_too_many_images_blocks_analysis(at, monkeypatch):
+    called = []
+    monkeypatch.setattr(st, "file_uploader", lambda *a, **k: [fake_file() for _ in range(4)])
+    monkeypatch.setattr(ai, "make_client", lambda s: object())
+    monkeypatch.setattr(ai, "analyse_deal", lambda *a, **k: called.append(1) or make_analysis())
+    at.run()
+    at.checkbox(key="consent").set_value(True).run()
+    at.button(key="analyse").click().run()
+    assert not at.exception
+    assert not called
+    assert any("at most 3" in e.value for e in at.error)

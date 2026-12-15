@@ -96,6 +96,26 @@ SEVERITY_BADGE = {"high": ":red[**HIGH**]", "medium": ":orange[**MEDIUM**]", "lo
 PRIORITY_ORDER = {"high": 0, "medium": 1, "low": 2}
 MSG_UNEXPECTED = "Something unexpected went wrong. Please try again."
 N_ALTS = 2
+CONSENT_NOTICE = ("Your text and images are sent to Google Gemini for analysis. On the free tier, "
+                  "Google may use them to improve its products. Don't include personal details: "
+                  "crop out chats, usernames, phone numbers, addresses and notifications.")
+EXT_MIME = {"jpg": "image/jpeg", "jpeg": "image/jpeg", "png": "image/png", "webp": "image/webp"}
+
+
+def prepare_images(files) -> tuple[list[tuple[bytes, str]], str | None]:
+    """Turn uploaded files into (bytes, mime) pairs in memory, or return an error message."""
+    meta = []
+    for f in files or []:
+        mime = (getattr(f, "type", "") or "").lower()
+        if mime not in inputs.ALLOWED_MIME:
+            ext = f.name.rsplit(".", 1)[-1].lower() if "." in f.name else ""
+            if mime in ("", "application/octet-stream") and ext in EXT_MIME:
+                mime = EXT_MIME[ext]
+        meta.append((f.name, f.size, mime))
+    problem = inputs.check_images(meta)
+    if problem:
+        return [], problem
+    return [(f.getvalue(), m[2]) for f, m in zip(files or [], meta)], None
 
 
 def plain(text: str) -> str:
@@ -264,8 +284,8 @@ def render_calculator(a: Analysis, aid: int) -> None:
     st.caption("Assumes comparable quality, condition, warranty and benefits.")
 
 
-def render_inputs() -> tuple[str, str, str, bool, bool]:
-    """Draw the input area and return text, market, context, consent and whether Analyse was clicked."""
+def render_inputs() -> tuple[str, str, str, bool, bool, list[tuple[bytes, str]], str | None]:
+    """Draw the input area and return the entered values, consent, click state, images and image error."""
     text = st.text_area("Paste the advertisement or offer text", height=200, key="ad_text")
     market = st.text_input("Market", placeholder="City or country, e.g. Singapore", key="market")
     context = st.text_input("Anything else we should know?", key="context")
@@ -280,15 +300,24 @@ def render_inputs() -> tuple[str, str, str, bool, bool]:
         cols[3].number_input("Fees", min_value=0.0, value=None, step=1.0, key=f"alt{i}_fees",
                              placeholder="leave blank if none")
         cols[4].text_input("Currency", value="SGD", key=f"alt{i}_cur")
-    st.caption("Your text is sent to Google Gemini for analysis.")
+    files = st.file_uploader("Or upload up to 3 screenshots (JPEG, PNG or WebP, 10 MB each)",
+                             type=["jpg", "jpeg", "png", "webp"], accept_multiple_files=True,
+                             key="screenshots")
+    images, image_error = prepare_images(files)
+    if image_error:
+        st.error(image_error)
+    for img, _ in images:
+        st.image(img, width=120)
+    st.caption(CONSENT_NOTICE)
     consent = st.checkbox("I understand and want to continue.", key="consent")
-    has_input = bool(text.strip())
+    has_input = bool(text.strip()) or bool(files)
     clicked = st.button("Analyse deal", type="primary", disabled=not (has_input and consent),
                         key="analyse")
-    return text, market, context, consent, clicked
+    return text, market, context, consent, clicked, images, image_error
 
 
-def run_analysis(text: str, market: str, context: str) -> None:
+def run_analysis(text: str, market: str, context: str,
+                 images: list[tuple[bytes, str]] | None = None) -> None:
     """Call the AI, store the result or a user-facing error in session state."""
     st.session_state["error"] = None
     st.session_state["analysis"] = None
@@ -300,7 +329,7 @@ def run_analysis(text: str, market: str, context: str) -> None:
         settings = ai.load_settings()
         client = ai.make_client(settings)
         with st.spinner("Analysing the deal..."):
-            analysis = ai.analyse_deal(client, settings, SYSTEM_PROMPT, text, [], market,
+            analysis = ai.analyse_deal(client, settings, SYSTEM_PROMPT, text, images or [], market,
                                        context, collect_alternatives())
         st.session_state["analysis"] = analysis
         st.session_state["aid"] = st.session_state.get("aid", 0) + 1
@@ -320,10 +349,10 @@ def main() -> None:
     st.set_page_config(page_title="DealCheck AI", layout="wide")
     st.title("DealCheck AI")
     st.caption("Check an ad or offer for red flags, then compare real costs. Not financial advice.")
-    text, market, context, consent, clicked = render_inputs()
+    text, market, context, consent, clicked, images, image_error = render_inputs()
     retry = st.session_state.pop("retry", False)
-    if (clicked or retry) and text.strip() and consent:
-        run_analysis(text, market, context)
+    if (clicked or retry) and (text.strip() or images) and consent and not image_error:
+        run_analysis(text, market, context, images)
     if st.session_state.get("error"):
         st.error(st.session_state["error"])
         st.button("Try again", on_click=retry_requested, key="try_again")

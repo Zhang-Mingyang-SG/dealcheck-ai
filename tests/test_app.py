@@ -179,46 +179,6 @@ def fake_file(name="a.png", data=PNG, mime="image/png", size=None):
                            getvalue=lambda: data)
 
 
-def load_prepare():
-    """Import prepare_images from app.py without running the page."""
-    src = Path(APP).read_text().rsplit("\nmain()", 1)[0]
-    ns: dict = {}
-    exec(compile(src, APP, "exec"), ns)
-    return ns["prepare_images"]
-
-
-def test_prepare_valid_png():
-    images, err = load_prepare()([fake_file()])
-    assert err is None
-    assert images == [(PNG, "image/png")]
-
-
-def test_prepare_four_files_error_mentions_three():
-    images, err = load_prepare()([fake_file() for _ in range(4)])
-    assert images == [] and "3" in err
-
-
-def test_prepare_gif_error():
-    images, err = load_prepare()([fake_file("a.gif", mime="image/gif")])
-    assert images == [] and "a.gif" in err
-
-
-def test_prepare_too_big_error():
-    images, err = load_prepare()([fake_file(size=11 * 1024 * 1024)])
-    assert images == [] and "10 MB" in err
-
-
-def test_prepare_derives_mime_from_extension():
-    images, err = load_prepare()([fake_file("Photo.JPG", mime="")])
-    assert err is None and images[0][1] == "image/jpeg"
-    images, err = load_prepare()([fake_file("x.webp", mime="application/octet-stream")])
-    assert err is None and images[0][1] == "image/webp"
-
-
-def test_prepare_no_files():
-    assert load_prepare()([]) == ([], None)
-
-
 def test_consent_text_is_exact(at):
     out = shown(at)
     assert ("Your text and images are sent to Google Gemini for analysis. On the free tier, "

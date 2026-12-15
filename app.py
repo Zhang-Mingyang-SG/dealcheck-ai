@@ -100,23 +100,6 @@ N_ALTS = 2
 CONSENT_NOTICE = ("Your text and images are sent to Google Gemini for analysis. On the free tier, "
                   "Google may use them to improve its products. Don't include personal details: "
                   "crop out chats, usernames, phone numbers, addresses and notifications.")
-EXT_MIME = {"jpg": "image/jpeg", "jpeg": "image/jpeg", "png": "image/png", "webp": "image/webp"}
-
-
-def prepare_images(files) -> tuple[list[tuple[bytes, str]], str | None]:
-    """Turn uploaded files into (bytes, mime) pairs in memory, or return an error message."""
-    meta = []
-    for f in files or []:
-        mime = (getattr(f, "type", "") or "").lower()
-        if mime not in inputs.ALLOWED_MIME:
-            ext = f.name.rsplit(".", 1)[-1].lower() if "." in f.name else ""
-            if mime in ("", "application/octet-stream") and ext in EXT_MIME:
-                mime = EXT_MIME[ext]
-        meta.append((f.name, f.size, mime))
-    problem = inputs.check_images(meta)
-    if problem:
-        return [], problem
-    return [(f.getvalue(), m[2]) for f, m in zip(files or [], meta)], None
 
 
 def plain(text: str) -> str:
@@ -305,7 +288,7 @@ def render_inputs() -> tuple[str, str, str, bool, bool, list[tuple[bytes, str]],
     files = st.file_uploader("Or upload up to 3 screenshots (JPEG, PNG or WebP, 10 MB each)",
                              type=["jpg", "jpeg", "png", "webp"], accept_multiple_files=True,
                              key="screenshots")
-    images, image_error = prepare_images(files)
+    images, image_error = inputs.prepare_images(files)
     if image_error:
         st.error(image_error)
     for img, _ in images:

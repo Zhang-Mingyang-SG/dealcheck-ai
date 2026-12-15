@@ -1,4 +1,4 @@
-"""Input checks for pasted text and uploaded images."""
+"""Input checks and in-memory preparation for pasted text and uploaded images."""
 
 MAX_TEXT_CHARS = 10_000
 MAX_IMAGES = 3
@@ -23,3 +23,22 @@ def check_images(files: list[tuple[str, int, str]]) -> str | None:
         if size > MAX_IMAGE_BYTES:
             return f"{name} is larger than {MAX_IMAGE_BYTES // (1024 * 1024)} MB."
     return None
+
+
+EXT_MIME = {"jpg": "image/jpeg", "jpeg": "image/jpeg", "png": "image/png", "webp": "image/webp"}
+
+
+def prepare_images(files) -> tuple[list[tuple[bytes, str]], str | None]:
+    """Turn uploaded files into (bytes, mime) pairs in memory, or return an error message."""
+    meta = []
+    for f in files or []:
+        mime = (getattr(f, "type", "") or "").lower()
+        if mime not in ALLOWED_MIME:
+            ext = f.name.rsplit(".", 1)[-1].lower() if "." in f.name else ""
+            if mime in ("", "application/octet-stream") and ext in EXT_MIME:
+                mime = EXT_MIME[ext]
+        meta.append((f.name, f.size, mime))
+    problem = check_images(meta)
+    if problem:
+        return [], problem
+    return [(f.getvalue(), m[2]) for f, m in zip(files or [], meta)], None

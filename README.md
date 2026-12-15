@@ -83,7 +83,7 @@ The AI wording varies from run to run, so the "typical output" below is illustra
 
 **Example 2: streaming subscription** (`samples/streaming_subscription.txt`)
 
-- Input: paste the StreamBox ad, choose Subscription, set months to 12 (intro price $1 for 3 months, then $29.98 per month).
+- Input: paste the ExampleFlix Premium (fictional) ad, choose Subscription, set months to 12 (intro price $1 for 3 months, then $29.98 per month).
 - Calculator: 3 x $1 + 9 x $29.98 = **$272.82** over 12 months.
 - Typical AI output: points out the price jump after the intro period and the automatic monthly renewal, and suggests asking how to cancel and whether there is a minimum term.
 

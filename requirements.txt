@@ -1,5 +1,5 @@
-streamlit
-google-genai
-pydantic
-python-dotenv
-pytest
+streamlit>=1.30
+google-genai>=1.0
+pydantic>=2
+python-dotenv>=1.0
+pytest>=7

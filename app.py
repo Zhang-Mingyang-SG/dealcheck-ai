@@ -171,18 +171,49 @@ def remove_image(image_id: str) -> None:
     st.session_state["image_error"] = None
 
 
+THUMB_CSS = """<style>
+/* each thumbnail is a small card; its buttons float over the image */
+[class*="st-key-thumb_"] { position: relative; gap: 0; }
+[class*="st-key-thumb_"] img { border-radius: 6px; display: block; }
+[class*="st-key-thumb_"] [data-testid="stElementToolbar"] { display: none; }
+[class*="st-key-rm_"], [class*="st-key-zoom_"] { position: absolute; z-index: 2; width: auto !important; }
+[class*="st-key-rm_"] { top: 4px; right: 4px; }
+[class*="st-key-zoom_"] { top: 50%; left: 50%; transform: translate(-50%, -50%);
+                          opacity: 0; transition: opacity 0.15s; }
+[class*="st-key-thumb_"]:hover [class*="st-key-zoom_"] { opacity: 1; }
+[class*="st-key-rm_"] button, [class*="st-key-zoom_"] button {
+    min-height: 0; padding: 0 7px; line-height: 1.5; border: none; border-radius: 999px;
+    background: rgba(0, 0, 0, 0.65); color: #fff; }
+[class*="st-key-rm_"] button:hover, [class*="st-key-zoom_"] button:hover {
+    background: rgba(0, 0, 0, 0.85); color: #fff; }
+</style>"""
+
+
+@st.dialog("Screenshot", width="large")
+def show_image(img: dict) -> None:
+    """Show one attached screenshot at full width."""
+    st.image(img["data"], caption=img["name"], width="stretch")
+
+
 def render_thumbnails() -> None:
-    """Show attached screenshots as a compact horizontal strip with remove buttons."""
+    """Show attached screenshots as a tight horizontal strip; each has a remove button in its corner
+    and a zoom button that appears on hover."""
     images = attached_images()
     if not images:
         return
+    st.html(THUMB_CSS)
     st.caption(f"{len(images)}/{inputs.MAX_IMAGES} screenshots attached")
-    cols = st.columns(inputs.MAX_IMAGES + 3, gap="small")
-    for col, img in zip(cols, images):
-        with col:
-            st.image(img["data"], width=96)
-            st.button("×", key=f"rm_{img['id']}", help=f"Remove {img['name']}",
-                      on_click=remove_image, args=(img["id"],))
+    zoom = None
+    with st.container(horizontal=True, gap="small"):
+        for img in images:
+            with st.container(key=f"thumb_{img['id']}", width=120):
+                st.image(img["data"], width="stretch")
+                st.button("×", key=f"rm_{img['id']}", help=f"Remove {img['name']}",
+                          on_click=remove_image, args=(img["id"],))
+                if st.button("🔍", key=f"zoom_{img['id']}", help="Zoom in"):
+                    zoom = img
+    if zoom is not None:
+        show_image(zoom)
 
 
 def render_attach_controls() -> None:

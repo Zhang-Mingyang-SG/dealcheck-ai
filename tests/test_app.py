@@ -466,3 +466,14 @@ def test_fallback_note_is_shown(at, monkeypatch):
     fill_and_analyse(at)
     assert not at.exception
     assert any("took longer than 30 seconds" in c.value for c in at.caption)
+
+
+def test_zoom_opens_large_view(at, monkeypatch):
+    files = [fake_file("a.png", PNG + b"a")]
+    calls = iter([files])
+    monkeypatch.setattr(st, "file_uploader", lambda *a, **k: next(calls, None))
+    at.run()
+    image_id = at.session_state["images"][0]["id"]
+    at.button(key=f"zoom_{image_id}").click().run()
+    assert not at.exception
+    assert len(at.session_state["images"]) == 1

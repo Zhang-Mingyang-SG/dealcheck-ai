@@ -74,10 +74,33 @@ def test_page_renders(at):
 
 
 def test_consent_text_is_kept(at):
-    assert ("Your text and images are sent to Google Gemini for analysis. On the free tier, "
-            "Google may use them to improve its products. Don't include personal details: "
-            "crop out chats, usernames, phone numbers, addresses and notifications.") in shown(at)
-    assert at.checkbox(key="consent").label == "I understand and want to continue."
+    consent = at.checkbox(key="consent")
+    assert consent.label == "I understand and want to continue."
+    assert consent.help == ("Your text and images are sent to Google Gemini for analysis. On the free tier, "
+                            "Google may use them to improve its products. Don't include personal details: "
+                            "crop out chats, usernames, phone numbers, addresses and notifications.")
+
+
+def test_upload_guidance_is_short_and_visible(at):
+    out = shown(at)
+    assert "Upload up to 3 screenshots, deal first" in out
+    assert "Crop out chats, phone numbers and addresses before uploading." in out
+    assert "Cart / checkout view" in out  # inside the See example pop-up
+    notes = at.text_input(key="context")
+    assert notes.label == "Notes (optional)"
+    assert notes.placeholder.startswith('e.g., "Looking for gym earbuds under $35.')
+
+
+def test_coaching_shows_only_when_something_is_missing(at, monkeypatch):
+    coaching = "Paste it above and re-run to fill these gaps."
+    patch_ai(monkeypatch)
+    fill_and_analyse(at)
+    assert coaching in shown(at)
+    complete = make_analysis()
+    complete.missing_information = []
+    patch_ai(monkeypatch, complete)
+    at.button(key="analyse").click().run()
+    assert coaching not in shown(at) and "Nothing flagged as missing." in shown(at)
 
 
 def test_market_and_alternatives_are_sent_to_the_ai(at, monkeypatch):

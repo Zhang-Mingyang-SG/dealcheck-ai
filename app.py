@@ -97,7 +97,8 @@ If the text or screenshots show more than one distinct product or offer (differe
 listings or sellers), analyse only the first one as the deal. List every other one in
 other_products with its name, its price as shown (after any voucher) and its currency, or null
 when not shown. Keep their details out of the deal's facts, red flags and calculator inputs.
-If there is only one product, other_products is an empty list.
+Several screenshots of the same product (for example its listing, spec page and checkout) are
+one product. If there is only one product, other_products is an empty list.
 Give currencies as ISO codes such as SGD or USD, or null when the ad does not make it clear.
 """
 
@@ -121,6 +122,10 @@ DEFAULT_MARKET = "Singapore"
 CONSENT_NOTICE = ("Your text and images are sent to Google Gemini for analysis. On the free tier, "
                   "Google may use them to improve its products. Don't include personal details: "
                   "crop out chats, usernames, phone numbers, addresses and notifications.")
+PRIVACY_CAPTION = ("Crop out chats, phone numbers and addresses before uploading. Text and images go "
+                   "to Google Gemini, which may use them on the free tier.")
+NOTES_EXAMPLE = 'e.g., "Looking for gym earbuds under $35. Seller quoted $4 shipping."'
+COACHING = "Have a screenshot of the specs or checkout page? Paste it above and re-run to fill these gaps."
 ALT_COLUMNS = ["Name", "Price", "Delivery / installation", "Fees", "Currency"]
 ASSUMPTION_NOTE = "Assumes comparable quality, condition, warranty and benefits."
 
@@ -276,6 +281,21 @@ def render_alternatives_editor() -> None:
 
 # ---------- input area ----------
 
+def render_upload_header() -> None:
+    """One-line upload hint with a small example pop-up beside it."""
+    hint, example = st.columns([5, 1], vertical_alignment="center")
+    hint.markdown(f"**Upload up to {inputs.MAX_IMAGES} screenshots, deal first** "
+                  "*(Tip: checkout price, spec list and seller/warranty info give the sharpest analysis)*")
+    with example.popover("See example", width="stretch"):
+        st.markdown("**Best shots to paste:**\n"
+                    "1. **Cart / checkout view**: shows the true price, vouchers and shipping\n"
+                    "2. **Specs / description**: reveals the model, warranty and what's included\n"
+                    "3. **Store page, or an alternative's listing**: helps check the seller; "
+                    "another product is added to the comparison")
+        st.markdown("**What to skip:** zoomed-in product photos with no text, or cropped prices "
+                    "without the currency or fees.")
+
+
 def render_inputs() -> tuple[str, str, str, bool, bool, list[tuple[bytes, str]]]:
     """Draw the compact input card; return text, market, context, consent, click state and images."""
     st.session_state.setdefault("market", DEFAULT_MARKET)
@@ -283,15 +303,17 @@ def render_inputs() -> tuple[str, str, str, bool, bool, list[tuple[bytes, str]]]
         render_thumbnails()
         text = st.text_area("Ad text or notes", height=120, key="ad_text", label_visibility="collapsed",
                             placeholder="Paste the ad or offer text, or attach screenshots below")
+        render_upload_header()
         render_attach_controls()
+        st.caption(PRIVACY_CAPTION)
         if st.session_state.get("image_error"):
             st.error(st.session_state["image_error"])
-        market_col, more_col = st.columns([3, 1], vertical_alignment="bottom")
+        market_col, notes_col = st.columns([1, 3])
         market = market_col.text_input("Market", key="market",
                                        placeholder="City or country, e.g. Singapore")
-        with more_col.popover("More options", width="stretch"):
-            context = st.text_input("Anything else we should know?", key="context")
-            st.caption(CONSENT_NOTICE)
+        context = notes_col.text_input("Notes (optional)", key="context", placeholder=NOTES_EXAMPLE,
+                                       help="Your budget, needs or costs the ad leaves out. "
+                                            "Other offers go in “Compare with other offers” below.")
         with st.expander("Compare with other offers (optional)",
                          expanded=bool(st.session_state.get("multi_note"))):
             render_alternatives_editor()
@@ -475,6 +497,8 @@ def render_facts(a: Analysis) -> None:
             st.text("Nothing flagged as missing.")
         for item in a.missing_information:
             st.markdown("- " + plain(item))
+        if a.missing_information:
+            st.caption(COACHING)
     with st.container(border=True):
         st.markdown("**Market estimate**")
         st.caption("Indicative only, not live prices.")

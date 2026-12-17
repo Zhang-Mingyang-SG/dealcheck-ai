@@ -339,13 +339,18 @@ def render_chat(analysis: Analysis) -> None:
     """Show the follow-up chat and answer a new question, keeping history in session state."""
     st.subheader("Ask a follow-up question")
     history = st.session_state.setdefault("chat", [])
-    for msg in history:
-        with st.chat_message("user" if msg["role"] == "user" else "assistant"):
-            st.text(msg["text"])
-    question = st.chat_input("Ask about this deal")
+    messages = st.container()
+    with messages:
+        for msg in history:
+            with st.chat_message("user" if msg["role"] == "user" else "assistant"):
+                st.text(msg["text"])
+    # Inside a container the input sits inline instead of pinned to the bottom of the window,
+    # which stops Streamlit pulling the page back down when the user scrolls up.
+    with st.container():
+        question = st.chat_input("Ask about this deal")
     if not question or not question.strip():
         return
-    with st.chat_message("user"):
+    with messages, st.chat_message("user"):
         st.text(question)
     try:
         settings = ai.load_settings()
@@ -361,7 +366,7 @@ def render_chat(analysis: Analysis) -> None:
         return
     history.append({"role": "user", "text": question})
     history.append({"role": "model", "text": reply})
-    with st.chat_message("assistant"):
+    with messages, st.chat_message("assistant"):
         st.text(reply)
 
 

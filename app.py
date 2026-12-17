@@ -224,8 +224,8 @@ def prefill_alternatives(products: list, deal_currency: str | None) -> None:
     if current is None:
         current = st.session_state.get("alts_df", empty_alternatives())
     rows = [r for r in current.to_dict("records")
-            if not all(inputs._blank(r.get(c)) for c in ALT_COLUMNS)]
-    names = {str(r["Name"]).strip().lower() for r in rows if not inputs._blank(r.get("Name"))}
+            if not all(inputs.is_blank(r.get(c)) for c in ALT_COLUMNS)]
+    names = {str(r["Name"]).strip().lower() for r in rows if not inputs.is_blank(r.get("Name"))}
     for p in products:
         if p.name.strip().lower() in names:
             continue

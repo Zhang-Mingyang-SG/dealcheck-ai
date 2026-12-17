@@ -82,7 +82,7 @@ def add_images(current: list[dict], new: list[dict]) -> tuple[list[dict], str | 
     return merged, (" ".join(errors) or None)
 
 
-def _blank(value) -> bool:
+def is_blank(value) -> bool:
     """True for None, NaN and empty strings."""
     return value is None or (isinstance(value, float) and value != value) or (
         isinstance(value, str) and not value.strip())
@@ -96,14 +96,14 @@ def alternatives_from_rows(rows: list[dict]) -> list[dict]:
     alts = []
     for i, row in enumerate(rows, 1):
         name, price = row.get("Name"), row.get("Price")
-        if _blank(name) and _blank(price):
+        if is_blank(name) and is_blank(price):
             continue
         extra, fees, cur = row.get("Delivery / installation"), row.get("Fees"), row.get("Currency")
         alts.append({
-            "name": f"Alternative {i}" if _blank(name) else str(name).strip(),
-            "price": None if _blank(price) else float(price),
-            "extra_costs": 0.0 if _blank(extra) else float(extra),
-            "fees": 0.0 if _blank(fees) else float(fees),
-            "currency": None if _blank(cur) else str(cur).strip(),
+            "name": f"Alternative {i}" if is_blank(name) else str(name).strip(),
+            "price": None if is_blank(price) else float(price),
+            "extra_costs": 0.0 if is_blank(extra) else float(extra),
+            "fees": 0.0 if is_blank(fees) else float(fees),
+            "currency": None if is_blank(cur) else str(cur).strip(),
         })
     return alts

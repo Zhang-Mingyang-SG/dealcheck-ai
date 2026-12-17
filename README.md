@@ -1,5 +1,7 @@
 # DealCheck AI
 
+[![Tests](https://github.com/Zhang-Mingyang-SG/dealcheck-ai/actions/workflows/tests.yml/badge.svg)](https://github.com/Zhang-Mingyang-SG/dealcheck-ai/actions/workflows/tests.yml)
+
 ## Project Title and Description
 
 **DealCheck AI** is a local web app that helps everyday shoppers check an advertisement or promotion before they buy. Paste the ad text (or upload or paste up to 3 screenshots) and it lists red flags, questions to ask the seller, a cautious verdict and a cost comparison against any number of alternatives.

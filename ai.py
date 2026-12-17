@@ -2,6 +2,7 @@
 
 import os
 import re
+from collections.abc import Callable
 from dataclasses import dataclass
 
 from dotenv import load_dotenv
@@ -12,14 +13,23 @@ from pydantic import ValidationError
 from schema import Analysis, validate_analysis
 
 DEFAULT_MODEL = "gemini-3.8-flash"
+FALLBACK_MODEL = "gemini-3.5-flash-lite"
+PRIMARY_TIMEOUT_S = 30
+FALLBACK_TIMEOUT_S = 90
 
 
 @dataclass
 class Settings:
-    """Runtime settings read from the environment."""
+    """Runtime settings read from the environment.
+
+    fallback_model is tried once when the main model is busy, over quota or slower than
+    primary_timeout_s; None (or the same name as model) turns the fallback off.
+    """
 
     api_key: str | None
     model: str
+    fallback_model: str | None = FALLBACK_MODEL
+    primary_timeout_s: float = PRIMARY_TIMEOUT_S
 
 
 class DealCheckError(Exception):
@@ -32,12 +42,14 @@ class DealCheckError(Exception):
 
 
 def load_settings() -> Settings:
-    """Load .env, then read the Gemini key (GEMINI_API_KEY, else GOOGLE_API_KEY; None if both blank) and model."""
+    """Load .env, then read the Gemini key (GEMINI_API_KEY, else GOOGLE_API_KEY; None if both blank),
+    the model and the fallback model (GEMINI_FALLBACK_MODEL; set it blank to turn the fallback off)."""
     load_dotenv()
     api_key = ((os.getenv("GEMINI_API_KEY") or "").strip()
                or (os.getenv("GOOGLE_API_KEY") or "").strip() or None)
     model = os.getenv("GEMINI_MODEL") or DEFAULT_MODEL
-    return Settings(api_key=api_key, model=model)
+    fallback = os.getenv("GEMINI_FALLBACK_MODEL", FALLBACK_MODEL).strip() or None
+    return Settings(api_key=api_key, model=model, fallback_model=fallback)
 
 
 MSG_NO_KEY = ("No Gemini API key found. Copy .env.example to .env and add your GEMINI_API_KEY "
@@ -75,23 +87,67 @@ def build_user_prompt(text: str, market: str, context: str, alternatives: list[d
     )
 
 
-def _generate(client, settings: Settings, contents: list, config):
-    """Call Gemini and map SDK and network failures to DealCheckError."""
+def _is_transport_error(e: Exception) -> bool:
+    """True for network failures and timeouts: OSError (ConnectionError, TimeoutError) or httpx errors."""
+    return isinstance(e, OSError) or type(e).__module__.split(".")[0].startswith("httpx")
+
+
+def _user_error(e: Exception) -> DealCheckError | None:
+    """The DealCheckError to show for an SDK or network failure, or None if it is something else."""
+    if isinstance(e, errors.ClientError):
+        return DealCheckError(MSG_QUOTA if e.code == 429 else MSG_REJECTED)
+    if isinstance(e, errors.ServerError) or _is_transport_error(e):
+        return DealCheckError(MSG_UNAVAILABLE)
+    return None
+
+
+def _fallback_reason(e: Exception, settings: Settings) -> str | None:
+    """Why the fallback model should be tried after this failure, or None if it should not."""
+    slow = f"took longer than {settings.primary_timeout_s:g} seconds"
+    if isinstance(e, errors.APIError) and e.code in (408, 504):  # the time limit is sent as a server deadline
+        return slow
+    if isinstance(e, errors.ClientError) and e.code == 429:
+        return "is over its free quota"
+    if isinstance(e, errors.ServerError):
+        return "is busy"
+    if _is_transport_error(e):
+        return slow
+    return None
+
+
+def _generate(client, settings: Settings, contents: list, config,
+              on_fallback: Callable[[str], None] | None = None):
+    """Call Gemini, retrying once on the fallback model when the main one is slow, busy or over
+    quota; tell on_fallback why. Failures map to DealCheckError."""
+    def call(model: str, timeout_s: float):
+        timed = config.model_copy(update={"http_options": types.HttpOptions(timeout=int(timeout_s * 1000))})
+        return client.models.generate_content(model=model, contents=contents, config=timed)
+
     try:
-        return client.models.generate_content(model=settings.model, contents=contents, config=config)
-    except errors.ClientError as e:
-        raise DealCheckError(MSG_QUOTA if e.code == 429 else MSG_REJECTED) from e
-    except (errors.ServerError, OSError) as e:  # OSError covers ConnectionError and TimeoutError
-        raise DealCheckError(MSG_UNAVAILABLE) from e
+        return call(settings.model, settings.primary_timeout_s)
     except Exception as e:
-        if type(e).__module__.split(".")[0].startswith("httpx"):  # httpx transport errors
-            raise DealCheckError(MSG_UNAVAILABLE) from e
-        raise
+        fallback = settings.fallback_model
+        reason = _fallback_reason(e, settings) if fallback and fallback != settings.model else None
+        if reason is None:
+            mapped = _user_error(e)
+            if mapped is None:
+                raise
+            raise mapped from e
+    if on_fallback:
+        on_fallback(f"{settings.model} {reason}, so this answer comes from {fallback} "
+                    "(faster, slightly less thorough).")
+    try:
+        return call(fallback, FALLBACK_TIMEOUT_S)
+    except Exception as e:
+        mapped = _user_error(e)
+        if mapped is None:
+            raise
+        raise mapped from e
 
 
 def analyse_deal(client, settings: Settings, system_prompt: str, text: str,
                  images: list[tuple[bytes, str]], market: str, context: str,
-                 alternatives: list[dict]) -> Analysis:
+                 alternatives: list[dict], on_fallback: Callable[[str], None] | None = None) -> Analysis:
     """Ask Gemini for a structured analysis and return it once it passes validation."""
     contents = [build_user_prompt(text, market, context, alternatives)]
     contents += [types.Part.from_bytes(data=d, mime_type=m) for d, m in images]
@@ -100,7 +156,7 @@ def analyse_deal(client, settings: Settings, system_prompt: str, text: str,
         response_mime_type="application/json",
         response_schema=Analysis,
     )
-    response = _generate(client, settings, contents, config)
+    response = _generate(client, settings, contents, config, on_fallback)
     analysis = response.parsed if isinstance(response.parsed, Analysis) else None
     if analysis is None:
         try:
@@ -114,7 +170,8 @@ def analyse_deal(client, settings: Settings, system_prompt: str, text: str,
 
 
 def ask_followup(client, settings: Settings, system_prompt: str, analysis: Analysis,
-                 history: list[dict], question: str) -> str:
+                 history: list[dict], question: str,
+                 on_fallback: Callable[[str], None] | None = None) -> str:
     """Answer a follow-up question in plain text using the analysis and chat history."""
     contents = [types.Content(role="user", parts=[types.Part(
         text="Analysis of the deal (JSON):\n" + analysis.model_dump_json())])]
@@ -122,7 +179,7 @@ def ask_followup(client, settings: Settings, system_prompt: str, analysis: Analy
         contents.append(types.Content(role=item["role"], parts=[types.Part(text=item["text"])]))
     contents.append(types.Content(role="user", parts=[types.Part(text=question)]))
     config = types.GenerateContentConfig(system_instruction=system_prompt)
-    response = _generate(client, settings, contents, config)
+    response = _generate(client, settings, contents, config, on_fallback)
     reply = (response.text or "").strip()
     if not reply:
         raise DealCheckError(MSG_EMPTY)

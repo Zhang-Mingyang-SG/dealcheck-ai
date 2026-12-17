@@ -61,7 +61,7 @@ You need Python 3.10 or newer and git.
 
    `GOOGLE_API_KEY` also works if you already use that name.
 
-   `GEMINI_MODEL` in `.env` sets the model. If it is no longer available on the free tier, put a current Flash model name from AI Studio there.
+   `GEMINI_MODEL` in `.env` sets the model. If it is no longer available on the free tier, put a current Flash model name from AI Studio there. If that model is busy, over its free quota or takes more than 30 seconds, the app tries `GEMINI_FALLBACK_MODEL` (default `gemini-3.5-flash-lite`) once and says so on the page; set it blank to turn this off.
 7. Start the app (it opens in your browser at http://localhost:8501):
    ```
    streamlit run app.py

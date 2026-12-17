@@ -311,6 +311,7 @@ def run_analysis(text: str, market: str, context: str,
     st.session_state["analysis"] = None
     st.session_state["chat"] = []
     st.session_state["multi_note"] = None
+    st.session_state["model_note"] = None
     problem = inputs.check_text(text)
     if problem:
         st.session_state["error"] = problem
@@ -325,8 +326,12 @@ def run_analysis(text: str, market: str, context: str,
             client = ai.make_client(settings)
             st.write("Checking red flags, seller questions and prices with Gemini "
                      "(this can take up to a minute)")
+            def fell_back(note: str) -> None:
+                st.write(note)
+                st.session_state["model_note"] = note
+
             analysis = ai.analyse_deal(client, settings, SYSTEM_PROMPT, text, images, market,
-                                       context, collect_alternatives())
+                                       context, collect_alternatives(), on_fallback=fell_back)
             st.write("Answer checked; working out the cost comparison")
             st.session_state["analysis"] = analysis
             st.session_state["aid"] = st.session_state.get("aid", 0) + 1
@@ -377,6 +382,8 @@ def render_header(a: Analysis) -> None:
     cur, m = a.calculator_inputs.currency, a.market_estimate
     with st.container(border=True):
         st.markdown(f"#### {plain(a.deal.title)} &nbsp; :{color}-badge[Verdict: {label}]")
+        if st.session_state.get("model_note"):
+            st.caption(plain(st.session_state["model_note"]))
         landed, note = landed_cost(a)
         c1, c2, c3, c4 = st.columns(4)
         c1.metric(with_cur("Deal price", cur), money(a.calculator_inputs.deal_price))
@@ -596,7 +603,7 @@ def render_chat(analysis: Analysis) -> None:
             client = ai.make_client(settings)
             with st.spinner("Thinking..."):
                 reply = ai.ask_followup(client, settings, FOLLOWUP_SYSTEM_PROMPT, analysis,
-                                        list(history), question)
+                                        list(history), question, on_fallback=st.caption)
         except ai.DealCheckError as e:
             st.error(e.user_message)
             return

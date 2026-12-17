@@ -83,7 +83,7 @@ def test_consent_text_is_kept(at):
 def test_market_and_alternatives_are_sent_to_the_ai(at, monkeypatch):
     seen = {}
 
-    def fake(client, settings, prompt, text, images, market, context, alts):
+    def fake(client, settings, prompt, text, images, market, context, alts, **k):
         seen.update(market=market, alts=alts)
         return make_analysis()
     monkeypatch.setattr(ai, "make_client", lambda s: object())
@@ -343,7 +343,7 @@ def test_chat_history_excludes_new_question_and_grows(at, monkeypatch):
     analysed(at, monkeypatch)
     calls = []
 
-    def fake(client, settings, system, analysis, history, question):
+    def fake(client, settings, system, analysis, history, question, **k):
         calls.append((list(history), question))
         return "A:" + question
     monkeypatch.setattr(ai, "ask_followup", fake)
@@ -432,3 +432,14 @@ def test_single_product_has_no_warning(at, monkeypatch):
     patch_ai(monkeypatch)
     fill_and_analyse(at)
     assert not any("different products" in w.value for w in at.warning)
+
+
+def test_fallback_note_is_shown(at, monkeypatch):
+    def slow_then_lite(*a, on_fallback=None, **k):
+        on_fallback("gemini-3.8-flash took longer than 30 seconds, so this answer comes from lite.")
+        return make_analysis()
+    monkeypatch.setattr(ai, "make_client", lambda s: object())
+    monkeypatch.setattr(ai, "analyse_deal", slow_then_lite)
+    fill_and_analyse(at)
+    assert not at.exception
+    assert any("took longer than 30 seconds" in c.value for c in at.caption)

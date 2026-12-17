@@ -387,3 +387,48 @@ def test_chat_unknown_error_is_generic(at, monkeypatch):
     assert not at.exception
     assert any(e.value == "Something unexpected went wrong. Please try again." for e in at.error)
     assert "secret internals" not in shown(at)
+
+
+# ---- several products in one input ----
+
+def other(name, price, currency=None):
+    """An other product as the AI reports it."""
+    from schema import OtherProduct
+    return OtherProduct(name=name, price=price, currency=currency)
+
+
+def test_other_products_warn_and_prefill_alternatives(at, monkeypatch):
+    analysis = make_analysis(other_products=[other("Vitog S20", 8.39, "SGD"), other("M90 earbuds", 7.65)])
+    patch_ai(monkeypatch, analysis)
+    fill_and_analyse(at)
+    assert not at.exception
+    warn = " ".join(w.value for w in at.warning)
+    assert "shows 3 different products" in warn and "Vitog S20" in warn and "M90 earbuds" in warn
+    names = [a["name"] for a in __import__("inputs").alternatives_from_rows(
+        at.session_state["alts_value"].to_dict("records"))]
+    assert names == ["Shop B", "Vitog S20", "M90 earbuds"]
+    totals = [m.value for m in at.metric if m.label.startswith("Total")]
+    assert totals == ["1,850.00", "8.39", "7.65"]
+
+
+def test_other_products_are_not_added_twice(at, monkeypatch):
+    patch_ai(monkeypatch, make_analysis(other_products=[other("Vitog S20", 8.39)]))
+    fill_and_analyse(at)
+    at.button(key="analyse").click().run()
+    rows = at.session_state["alts_value"].to_dict("records")
+    assert [r["Name"] for r in rows] == ["Shop B", "Vitog S20"]
+
+
+def test_other_product_in_another_currency_keeps_it(at, monkeypatch):
+    patch_ai(monkeypatch, make_analysis(other_products=[other("US listing", 20.0, "USD")]))
+    fill_and_analyse(at, alternatives((None, None, None, None, None)))
+    rows = at.session_state["alts_value"].to_dict("records")
+    assert rows == [{"Name": "US listing", "Price": 20.0, "Delivery / installation": rows[0]["Delivery / installation"],
+                     "Fees": rows[0]["Fees"], "Currency": "USD"}]
+    assert any("priced in USD" in w.value for w in at.warning)
+
+
+def test_single_product_has_no_warning(at, monkeypatch):
+    patch_ai(monkeypatch)
+    fill_and_analyse(at)
+    assert not any("different products" in w.value for w in at.warning)

@@ -52,4 +52,5 @@ def make_analysis(**overrides):
             summary="Price looks plausible but key details are missing.",
             main_reason="Original price is unverified.",
             limitations=["No live market data."]),
+        other_products=overrides.get("other_products", []),
     )

@@ -2,6 +2,7 @@
 import base64
 from types import SimpleNamespace
 
+import inputs
 from inputs import check_images, check_text, prepare_images
 
 
@@ -69,3 +70,36 @@ def test_prepare_derives_mime_from_extension():
 
 def test_prepare_no_files():
     assert prepare_images([]) == ([], None)
+
+
+def img(name, data, mime="image/png"):
+    """An image dict as the app stores it, before it has an id."""
+    return {"name": name, "data": data, "mime": mime}
+
+
+def test_add_images_merges_and_skips_duplicates():
+    merged, err = inputs.add_images([], [img("a.png", b"1"), img("a-again.png", b"1"), img("b.png", b"2")])
+    assert err is None
+    assert [i["name"] for i in merged] == ["a.png", "b.png"]
+    assert all(i["id"] for i in merged)
+    again, err = inputs.add_images(merged, [img("b.png", b"2")])
+    assert err is None and again == merged
+
+
+def test_add_images_stops_at_the_limit():
+    merged, err = inputs.add_images([], [img(f"{n}.png", bytes([n])) for n in range(5)])
+    assert [i["name"] for i in merged] == ["0.png", "1.png", "2.png"]
+    assert "at most 3" in err and "3.png" in err and "4.png" in err
+
+
+def test_add_images_rejects_wrong_type_and_size():
+    merged, err = inputs.add_images([], [img("a.gif", b"1", "image/gif"),
+                                         img("big.png", b"x" * (inputs.MAX_IMAGE_BYTES + 1))])
+    assert merged == []
+    assert "a.gif is not a JPEG, PNG or WebP image." in err and "big.png is larger than 10 MB." in err
+
+
+def test_guess_mime_falls_back_to_extension():
+    assert inputs.guess_mime("a.JPG", "application/octet-stream") == "image/jpeg"
+    assert inputs.guess_mime("a.png", "image/png") == "image/png"
+    assert inputs.guess_mime("a.gif", "image/gif") == "image/gif"

@@ -98,6 +98,14 @@ class Assessment(BaseModel):
     limitations: List[str]
 
 
+class OtherProduct(BaseModel):
+    """A different product or offer that was also shown, kept apart from the deal."""
+
+    name: str
+    price: Optional[float] = None
+    currency: Optional[str] = None
+
+
 class Analysis(BaseModel):
     """Top-level structured analysis returned by the model."""
 
@@ -109,6 +117,7 @@ class Analysis(BaseModel):
     calculator_inputs: CalculatorInputs
     missing_information: List[str]
     assessment: Assessment
+    other_products: List[OtherProduct]
 
 
 def recomputed_discount_percent(facts: ExtractedFacts) -> Optional[float]:
